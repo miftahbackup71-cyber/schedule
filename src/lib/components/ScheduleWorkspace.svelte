@@ -157,23 +157,6 @@
 		}
 
 		const shareUrl = buildShareUrl(window.location.origin, slug);
-		const shareTitle = store.scheduleHeadline || `Jadwal ${store.formattedSelectedDate}`;
-
-		if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-			try {
-				await navigator.share({
-					title: shareTitle,
-					text: `Cek jadwal "${shareTitle}" di Kudil Schedule:`,
-					url: shareUrl
-				});
-				return;
-			} catch (err) {
-				if ((err as { name?: string } | null)?.name === 'AbortError') {
-					return;
-				}
-				// Jika native share gagal karena alasan lain, lanjut fallback copy link
-			}
-		}
 
 		const ok = await copyTextToClipboard(shareUrl);
 		if (ok) {
