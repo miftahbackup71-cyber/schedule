@@ -4,13 +4,16 @@ import type {
 	SavedScheduleSummary,
 	ScheduleFormInput,
 	ScheduleItem,
+	ScheduleMeta,
 	SyncStatus,
 	ToastAction,
 	ToastItem,
 	ToastVariant
 } from '#lib/types/schedule.ts';
+import { slugifyHeadline } from '#lib/utils/slug.ts';
 
 const SAVED_STORAGE_KEY = 'kudil_saved_schedules_v3';
+const META_STORAGE_KEY = 'kudil_schedule_meta_v1';
 
 interface ScheduleRow {
 	id: string;
@@ -75,6 +78,9 @@ export function formatIndonesianDate(isoDate: string): string {
 
 export class ScheduleStore {
 	selectedDate = $state<string | null>(null);
+	scheduleHeadline = $state('');
+	scheduleSlug = $state('');
+	notFoundSlug = $state<string | null>(null);
 	items = $state<ScheduleItem[]>([]);
 	savedSchedules = $state<SavedScheduleSummary[]>([]);
 	isLoading = $state(true);
@@ -111,13 +117,19 @@ export class ScheduleStore {
 		);
 	}
 
-	async init(): Promise<void> {
+	async init(initialSlug?: string): Promise<void> {
 		if (!browser) return;
 		this.isLoading = true;
 		this.connectionNotice = null;
+		this.notFoundSlug = null;
 
 		try {
 			await this.refreshSavedList();
+
+			if (initialSlug) {
+				await this.openBySlug(initialSlug);
+				return;
+			}
 
 			// Opsi A: jika jadwal hari ini sudah pernah disimpan, langsung buka
 			const today = getTodayIsoDate();
@@ -125,9 +137,85 @@ export class ScheduleStore {
 				await this.openSavedSchedule(today, false);
 			} else {
 				this.selectedDate = null;
+				this.scheduleHeadline = '';
+				this.scheduleSlug = '';
 				this.items = [];
 				this.syncStatus = 'idle';
 			}
+		} finally {
+			this.isLoading = false;
+		}
+	}
+
+	async openBySlug(rawSlug: string): Promise<boolean> {
+		if (!browser) return false;
+		const slug = rawSlug.trim().toLowerCase();
+		if (!slug) {
+			this.notFoundSlug = rawSlug;
+			return false;
+		}
+
+		this.isLoading = true;
+		this.notFoundSlug = null;
+
+		try {
+			const supabase = getSupabaseClient();
+			const { data, error } = await supabase
+				.from('schedule_meta')
+				.select('schedule_date, headline, slug')
+				.eq('slug', slug)
+				.maybeSingle();
+
+			if (error) throw error;
+
+			const meta = data as ScheduleMeta | null;
+			if (!meta) {
+				// Fallback jika slug dibuat dari tanggal langsung (mis. jadwal-2026-12-22)
+				const dateMatch = /^jadwal-(\d{4}-\d{2}-\d{2})$/.exec(slug);
+				if (dateMatch && this.savedDatesSet.has(dateMatch[1])) {
+					await this.openSavedSchedule(dateMatch[1], false);
+					this.scheduleSlug = slug;
+					this.notFoundSlug = null;
+					return this.items.length > 0;
+				}
+				this.selectedDate = null;
+				this.scheduleHeadline = '';
+				this.scheduleSlug = '';
+				this.items = [];
+				this.notFoundSlug = slug;
+				return false;
+			}
+
+			this.writeMetaLocal(meta);
+			await this.openSavedSchedule(meta.schedule_date, false);
+			this.scheduleHeadline = meta.headline ?? '';
+			this.scheduleSlug = meta.slug ?? '';
+
+			if (this.items.length === 0) {
+				this.notFoundSlug = slug;
+				return false;
+			}
+
+			this.notFoundSlug = null;
+			return true;
+		} catch (err) {
+			console.warn('Gagal membuka jadwal lewat slug dari server, cek cache perangkat:', err);
+			const localMetas = this.readAllMetaLocal();
+			const found = Object.values(localMetas).find((m) => m.slug === slug);
+			if (found) {
+				await this.openSavedSchedule(found.schedule_date, false);
+				this.scheduleHeadline = found.headline;
+				this.scheduleSlug = found.slug;
+				this.notFoundSlug = null;
+				return this.items.length > 0;
+			}
+
+			this.selectedDate = null;
+			this.scheduleHeadline = '';
+			this.scheduleSlug = '';
+			this.items = [];
+			this.notFoundSlug = slug;
+			return false;
 		} finally {
 			this.isLoading = false;
 		}
@@ -138,13 +226,30 @@ export class ScheduleStore {
 
 		try {
 			const supabase = getSupabaseClient();
-			const { data, error } = await supabase
-				.from('schedules')
-				.select('schedule_date, is_completed');
-			if (error) throw error;
+			const [schedulesRes, metaRes] = await Promise.all([
+				supabase.from('schedules').select('schedule_date, is_completed'),
+				supabase.from('schedule_meta').select('schedule_date, headline, slug')
+			]);
+			if (schedulesRes.error) throw schedulesRes.error;
+
+			const metaMap = new Map<string, ScheduleMeta>();
+			if (!metaRes.error && Array.isArray(metaRes.data)) {
+				for (const row of metaRes.data as ScheduleMeta[]) {
+					metaMap.set(row.schedule_date, row);
+					this.writeMetaLocal(row);
+				}
+			} else {
+				const localMetas = this.readAllMetaLocal();
+				for (const [date, meta] of Object.entries(localMetas)) {
+					metaMap.set(date, meta);
+				}
+			}
 
 			const remoteCounts = new Map<string, { total: number; done: number }>();
-			for (const row of (data ?? []) as { schedule_date: string; is_completed: boolean }[]) {
+			for (const row of (schedulesRes.data ?? []) as {
+				schedule_date: string;
+				is_completed: boolean;
+			}[]) {
 				const prev = remoteCounts.get(row.schedule_date) ?? { total: 0, done: 0 };
 				prev.total += 1;
 				if (row.is_completed) prev.done += 1;
@@ -153,10 +258,13 @@ export class ScheduleStore {
 
 			const summaryMap = new Map<string, SavedScheduleSummary>();
 			for (const [date, counts] of remoteCounts.entries()) {
+				const meta = metaMap.get(date);
 				summaryMap.set(date, {
 					date,
 					totalCount: counts.total,
-					completedCount: counts.done
+					completedCount: counts.done,
+					headline: meta?.headline ?? '',
+					slug: meta?.slug ?? ''
 				});
 			}
 
@@ -168,7 +276,9 @@ export class ScheduleStore {
 				summaryMap.set(unsyncedDate, {
 					date: unsyncedDate,
 					totalCount: this.items.length,
-					completedCount: this.items.filter((i) => i.is_completed).length
+					completedCount: this.items.filter((i) => i.is_completed).length,
+					headline: this.scheduleHeadline,
+					slug: this.scheduleSlug
 				});
 			}
 
@@ -181,13 +291,17 @@ export class ScheduleStore {
 		} catch (err) {
 			console.warn('Gagal memuat daftar jadwal dari server, memakai daftar di perangkat:', err);
 			const localMap = this.readAllSavedLocal();
+			const localMetas = this.readAllMetaLocal();
 			const fallback: SavedScheduleSummary[] = [];
 			for (const [date, list] of Object.entries(localMap)) {
 				if (list.length > 0) {
+					const meta = localMetas[date];
 					fallback.push({
 						date,
 						totalCount: list.length,
-						completedCount: list.filter((i) => i.is_completed).length
+						completedCount: list.filter((i) => i.is_completed).length,
+						headline: meta?.headline ?? '',
+						slug: meta?.slug ?? ''
 					});
 				}
 			}
@@ -200,22 +314,47 @@ export class ScheduleStore {
 		await this.flushPendingSync();
 
 		this.isLoading = true;
+		this.notFoundSlug = null;
 		this.pendingDeletes.clear();
 		this.selectedDate = isoDate;
 
+		const localMeta = this.readMetaLocal(isoDate);
+		this.scheduleHeadline = localMeta?.headline ?? '';
+		this.scheduleSlug = localMeta?.slug ?? '';
+
 		try {
 			const supabase = getSupabaseClient();
-			const { data, error } = await supabase
-				.from('schedules')
-				.select(
-					'id, title, start_time, description, helper_text, position, is_completed, schedule_date'
-				)
-				.eq('schedule_date', isoDate)
-				.order('position', { ascending: true });
+			const [itemsRes, metaRes] = await Promise.all([
+				supabase
+					.from('schedules')
+					.select(
+						'id, title, start_time, description, helper_text, position, is_completed, schedule_date'
+					)
+					.eq('schedule_date', isoDate)
+					.order('position', { ascending: true }),
+				supabase
+					.from('schedule_meta')
+					.select('schedule_date, headline, slug')
+					.eq('schedule_date', isoDate)
+					.maybeSingle()
+			]);
 
-			if (error) throw error;
+			if (itemsRes.error) throw itemsRes.error;
 
-			const remoteItems = this.mapRows(data as ScheduleRow[] | null);
+			const remoteItems = this.mapRows(itemsRes.data as ScheduleRow[] | null);
+
+			if (!metaRes.error) {
+				const remoteMeta = metaRes.data as ScheduleMeta | null;
+				if (remoteMeta) {
+					this.scheduleHeadline = remoteMeta.headline ?? '';
+					this.scheduleSlug = remoteMeta.slug ?? '';
+					this.writeMetaLocal(remoteMeta);
+				} else {
+					this.scheduleHeadline = '';
+					this.scheduleSlug = '';
+					this.deleteMetaLocal(isoDate);
+				}
+			}
 
 			// Server adalah source of truth saat online
 			this.items = remoteItems;
@@ -226,17 +365,21 @@ export class ScheduleStore {
 
 			if (remoteItems.length === 0) {
 				this.selectedDate = null;
+				this.scheduleHeadline = '';
+				this.scheduleSlug = '';
 			}
 
 			if (showFeedback) {
-				this.showToast(`Jadwal ${formatIndonesianDate(isoDate)} udah kebuka.`, 'navy');
+				const label = this.scheduleHeadline || formatIndonesianDate(isoDate);
+				this.showToast(`Jadwal ${label} udah kebuka.`, 'navy');
 			}
 		} catch (err) {
 			console.warn('Gagal membuka dari server, membuka dari penyimpanan perangkat:', err);
 			this.items = this.readSavedLocalForDate(isoDate);
 			this.syncStatus = this.items.length > 0 ? 'error' : 'idle';
 			if (showFeedback) {
-				this.showToast(`Jadwal ${formatIndonesianDate(isoDate)} udah kebuka.`, 'navy');
+				const label = this.scheduleHeadline || formatIndonesianDate(isoDate);
+				this.showToast(`Jadwal ${label} udah kebuka.`, 'navy');
 			}
 		} finally {
 			this.isLoading = false;
@@ -296,8 +439,106 @@ export class ScheduleStore {
 		await this.flushPendingSync();
 		this.pendingDeletes.clear();
 		this.selectedDate = null;
+		this.scheduleHeadline = '';
+		this.scheduleSlug = '';
+		this.notFoundSlug = null;
 		this.items = [];
 		this.syncStatus = 'idle';
+	}
+
+	async updateHeadline(rawHeadline: string, targetDateOverride?: string): Promise<boolean> {
+		const date = targetDateOverride ?? this.selectedDate;
+		if (!browser || !date) return false;
+
+		const headline = rawHeadline.trim();
+		const baseSlug = slugifyHeadline(headline, date);
+
+		try {
+			const supabase = getSupabaseClient();
+
+			// Cari slug yang sudah dipakai oleh tanggal lain supaya unik
+			const { data: existingData } = await supabase
+				.from('schedule_meta')
+				.select('schedule_date, slug')
+				.like('slug', `${baseSlug}%`);
+
+			const takenByOthers = new Set(
+				((existingData ?? []) as { schedule_date: string; slug: string }[])
+					.filter((row) => row.schedule_date !== date)
+					.map((row) => row.slug)
+			);
+
+			let finalSlug = baseSlug;
+			let suffix = 2;
+			while (takenByOthers.has(finalSlug)) {
+				finalSlug = `${baseSlug}-${suffix}`;
+				suffix += 1;
+			}
+
+			let savedMeta: ScheduleMeta = {
+				schedule_date: date,
+				headline,
+				slug: finalSlug
+			};
+
+			// Upsert dengan retry kecil jika terjadi race condition unique constraint (23505)
+			let upserted = false;
+			for (let attempt = 0; attempt < 3; attempt++) {
+				const { error } = await supabase
+					.from('schedule_meta')
+					.upsert(savedMeta, { onConflict: 'schedule_date' });
+
+				if (!error) {
+					upserted = true;
+					break;
+				}
+				const pgCode = (error as { code?: string }).code;
+				if (pgCode === '23505') {
+					finalSlug = `${baseSlug}-${suffix}`;
+					suffix += 1;
+					savedMeta = { ...savedMeta, slug: finalSlug };
+					continue;
+				}
+				throw error;
+			}
+
+			if (!upserted) {
+				throw new Error('Gagal membuat slug unik');
+			}
+
+			if (this.selectedDate === date) {
+				this.scheduleHeadline = savedMeta.headline;
+				this.scheduleSlug = savedMeta.slug;
+			}
+			this.writeMetaLocal(savedMeta);
+			this.updateSavedSummaryForDate(date, this.items);
+			return true;
+		} catch (err) {
+			console.warn('Gagal menyimpan judul jadwal ke server, disimpan di perangkat:', err);
+			const fallbackMeta: ScheduleMeta = {
+				schedule_date: date,
+				headline,
+				slug: baseSlug
+			};
+			if (this.selectedDate === date) {
+				this.scheduleHeadline = fallbackMeta.headline;
+				this.scheduleSlug = fallbackMeta.slug;
+			}
+			this.writeMetaLocal(fallbackMeta);
+			this.updateSavedSummaryForDate(date, this.items);
+			return true;
+		}
+	}
+
+	async ensureShareSlug(): Promise<string | null> {
+		if (!this.selectedDate) return null;
+		if (this.scheduleSlug) return this.scheduleSlug;
+
+		const ok = await this.updateHeadline(this.scheduleHeadline, this.selectedDate);
+		if (ok && this.scheduleSlug) {
+			return this.scheduleSlug;
+		}
+		return `jadwal-${this.selectedDate}`;
 	}
 
 	async flushPendingSync(): Promise<boolean> {
@@ -348,9 +589,10 @@ export class ScheduleStore {
 
 	async add(input: ScheduleFormInput): Promise<boolean> {
 		let targetDate = this.selectedDate;
+		const isFirstItem = this.items.length === 0;
 
 		// Aktivitas pertama pada jadwal kosong wajib menentukan tanggal
-		if (this.items.length === 0) {
+		if (isFirstItem) {
 			targetDate = input.schedule_date || getTodayIsoDate();
 
 			// Jika tanggal ini sudah pernah disimpan, muat aktivitas sebelumnya dulu agar tidak hilang
@@ -378,6 +620,11 @@ export class ScheduleStore {
 		this.items = [...this.items, newItem];
 		this.lastAddedId = newItem.id;
 		this.persistAndSync(0);
+
+		if (isFirstItem && input.schedule_headline && input.schedule_headline.trim()) {
+			await this.updateHeadline(input.schedule_headline, resolvedDate);
+		}
+
 		this.showToast('Aktivitas udah dibikin.', 'navy');
 		return true;
 	}
@@ -484,6 +731,7 @@ export class ScheduleStore {
 
 		if (date) {
 			this.writeSavedLocalForDate(date, []);
+			this.deleteMetaLocal(date);
 			this.updateSavedSummaryForDate(date, []);
 			try {
 				const supabase = getSupabaseClient();
@@ -492,12 +740,15 @@ export class ScheduleStore {
 					.delete()
 					.eq('schedule_date', date);
 				if (error) throw error;
+				await supabase.from('schedule_meta').delete().eq('schedule_date', date);
 			} catch (err) {
 				console.error('[KudilSchedule] Gagal menghapus jadwal di Supabase:', err);
 			}
 		}
 
 		this.selectedDate = null;
+		this.scheduleHeadline = '';
+		this.scheduleSlug = '';
 		this.syncStatus = 'idle';
 		this.showToast('Jadwal udah dihapus.', 'coral');
 	}
@@ -699,10 +950,16 @@ export class ScheduleStore {
 	private updateSavedSummaryForDate(isoDate: string, list: ScheduleItem[]): void {
 		const filtered = this.savedSchedules.filter((entry) => entry.date !== isoDate);
 		if (list.length > 0) {
+			const meta =
+				this.selectedDate === isoDate
+					? { headline: this.scheduleHeadline, slug: this.scheduleSlug }
+					: this.readMetaLocal(isoDate);
 			filtered.push({
 				date: isoDate,
 				totalCount: list.length,
-				completedCount: list.filter((i) => i.is_completed).length
+				completedCount: list.filter((i) => i.is_completed).length,
+				headline: meta?.headline ?? '',
+				slug: meta?.slug ?? ''
 			});
 		}
 		this.savedSchedules = filtered.sort((a, b) => b.date.localeCompare(a.date));
@@ -721,6 +978,59 @@ export class ScheduleStore {
 			}
 			if (changed) {
 				localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(map));
+			}
+
+			const metaMap = this.readAllMetaLocal();
+			let metaChanged = false;
+			for (const date of Object.keys(metaMap)) {
+				if (!validDates.has(date)) {
+					delete metaMap[date];
+					metaChanged = true;
+				}
+			}
+			if (metaChanged) {
+				localStorage.setItem(META_STORAGE_KEY, JSON.stringify(metaMap));
+			}
+		} catch {
+			// Abaikan jika penyimpanan browser tidak tersedia
+		}
+	}
+
+	private readAllMetaLocal(): Record<string, ScheduleMeta> {
+		if (!browser) return {};
+		try {
+			const raw = localStorage.getItem(META_STORAGE_KEY);
+			if (!raw) return {};
+			const parsed = JSON.parse(raw);
+			return parsed && typeof parsed === 'object' ? parsed : {};
+		} catch {
+			return {};
+		}
+	}
+
+	private readMetaLocal(isoDate: string): ScheduleMeta | null {
+		const map = this.readAllMetaLocal();
+		return map[isoDate] ?? null;
+	}
+
+	private writeMetaLocal(meta: ScheduleMeta): void {
+		if (!browser) return;
+		try {
+			const map = this.readAllMetaLocal();
+			map[meta.schedule_date] = meta;
+			localStorage.setItem(META_STORAGE_KEY, JSON.stringify(map));
+		} catch {
+			// Abaikan jika penyimpanan browser penuh
+		}
+	}
+
+	private deleteMetaLocal(isoDate: string): void {
+		if (!browser) return;
+		try {
+			const map = this.readAllMetaLocal();
+			if (isoDate in map) {
+				delete map[isoDate];
+				localStorage.setItem(META_STORAGE_KEY, JSON.stringify(map));
 			}
 		} catch {
 			// Abaikan jika penyimpanan browser tidak tersedia

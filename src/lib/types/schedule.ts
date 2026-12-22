@@ -15,12 +15,21 @@ export interface ScheduleFormInput {
 	description: string;
 	helper_text: string;
 	schedule_date?: string;
+	schedule_headline?: string;
+}
+
+export interface ScheduleMeta {
+	schedule_date: string; // "YYYY-MM-DD"
+	headline: string;
+	slug: string;
 }
 
 export interface SavedScheduleSummary {
 	date: string; // "YYYY-MM-DD"
 	totalCount: number;
 	completedCount: number;
+	headline?: string;
+	slug?: string;
 }
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'error';

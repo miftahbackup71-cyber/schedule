@@ -18,15 +18,24 @@ function formatMultilineDescription(description: string): string[] {
  */
 export function formatScheduleForWhatsApp(
 	formattedDate: string,
-	items: ScheduleItem[]
+	items: ScheduleItem[],
+	options?: { headline?: string; shareUrl?: string }
 ): string {
 	const total = items.length;
 	const completed = items.filter((item) => item.is_completed).length;
+	const cleanHeadline = options?.headline ? sanitizeInline(options.headline) : '';
 
-	const headerLines = [
-		`*Jadwal — ${sanitizeInline(formattedDate)}*`,
-		completed > 0 ? `_${completed} dari ${total} udah beres_` : `_Total ${total} aktivitas_`
-	];
+	const headerLines = cleanHeadline
+		? [
+				`*${cleanHeadline}*`,
+				`${sanitizeInline(formattedDate)} · ${
+					completed > 0 ? `_${completed} dari ${total} udah beres_` : `_Total ${total} aktivitas_`
+				}`
+			]
+		: [
+				`*Jadwal — ${sanitizeInline(formattedDate)}*`,
+				completed > 0 ? `_${completed} dari ${total} udah beres_` : `_Total ${total} aktivitas_`
+			];
 
 	const blocks = items.map((item, idx) => {
 		const num = `*${idx + 1}.*`;
@@ -47,7 +56,12 @@ export function formatScheduleForWhatsApp(
 		return lines.join('\n');
 	});
 
-	return [headerLines.join('\n'), ...blocks].join('\n\n');
+	const parts = [headerLines.join('\n'), ...blocks];
+	if (options?.shareUrl) {
+		parts.push(`Lihat jadwal: ${options.shareUrl}`);
+	}
+
+	return parts.join('\n\n');
 }
 
 /**

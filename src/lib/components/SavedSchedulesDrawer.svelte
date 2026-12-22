@@ -111,15 +111,19 @@
 										? 'bg-navy text-white'
 										: 'bg-white text-ink hover:bg-skypop/35'}"
 								>
-									<span class="font-display text-xs font-bold leading-snug sm:text-sm">
-										{formatIndonesianDate(entry.date)}
+									<span class="line-clamp-1 font-display text-xs font-bold leading-snug sm:text-sm">
+										{entry.headline || formatIndonesianDate(entry.date)}
 									</span>
 									<span
 										class="mt-0.5 text-[11px] font-medium {isActive
 											? 'text-navy-soft'
 											: 'text-slate-500'}"
 									>
-										{entry.totalCount} aktivitas · {entry.completedCount} beres
+										{#if entry.headline}
+											{formatIndonesianDate(entry.date)} · {entry.totalCount} aktivitas · {entry.completedCount} beres
+										{:else}
+											{entry.totalCount} aktivitas · {entry.completedCount} beres
+										{/if}
 									</span>
 								</button>
 							</li>

@@ -39,3 +39,30 @@ create policy "Shared access for all schedules"
   to anon, authenticated
   using (true)
   with check (true);
+
+create table if not exists public.schedule_meta (
+  schedule_date date primary key,
+  headline text not null default '' check (char_length(headline) <= 120),
+  slug text not null unique check (char_length(slug) <= 160),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create index if not exists idx_schedule_meta_slug
+  on public.schedule_meta (slug);
+
+drop trigger if exists trg_schedule_meta_updated_at on public.schedule_meta;
+create trigger trg_schedule_meta_updated_at
+  before update on public.schedule_meta
+  for each row
+  execute function public.set_updated_at();
+
+alter table public.schedule_meta enable row level security;
+
+drop policy if exists "Shared access for all schedule meta" on public.schedule_meta;
+create policy "Shared access for all schedule meta"
+  on public.schedule_meta
+  for all
+  to anon, authenticated
+  using (true)
+  with check (true);

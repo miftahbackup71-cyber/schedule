@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { getTodayIsoDate } from '#lib/stores/schedule.svelte.ts';
 	import type { ScheduleFormInput, ScheduleItem } from '#lib/types/schedule.ts';
+	import { slugifyHeadline } from '#lib/utils/slug.ts';
 
 	interface Props {
 		open: boolean;
@@ -25,40 +26,52 @@
 	const QUICK_TIMES = ['08:00', '10:00', '13:30', '16:00'];
 
 	let scheduleDate = $state(getTodayIsoDate());
+	let scheduleHeadline = $state('');
 	let title = $state('');
 	let startTime = $state('08:00');
 	let description = $state('');
 	let helperText = $state('');
 	let errorDate = $state('');
+	let errorHeadline = $state('');
 	let errorTitle = $state('');
 	let errorTime = $state('');
 	let isSubmitting = $state(false);
+	let headlineInputEl = $state<HTMLInputElement | null>(null);
 	let titleInputEl = $state<HTMLInputElement | null>(null);
 
 	let dateAlreadySaved = $derived(requireDate && Boolean(scheduleDate) && savedDates.has(scheduleDate));
+	let requireHeadline = $derived(requireDate && !dateAlreadySaved);
+	let previewSlug = $derived(
+		scheduleHeadline.trim() ? slugifyHeadline(scheduleHeadline, scheduleDate) : ''
+	);
 
 	$effect(() => {
 		if (open) {
 			if (editingItem) {
 				scheduleDate = editingItem.schedule_date;
+				scheduleHeadline = '';
 				title = editingItem.title;
 				startTime = editingItem.start_time;
 				description = editingItem.description;
 				helperText = editingItem.helper_text;
 			} else {
 				scheduleDate = getTodayIsoDate();
+				scheduleHeadline = '';
 				title = '';
 				startTime = defaultStartTime;
 				description = '';
 				helperText = '';
 			}
 			errorDate = '';
+			errorHeadline = '';
 			errorTitle = '';
 			errorTime = '';
 			isSubmitting = false;
 
 			const focusTimer = setTimeout(() => {
-				if (!requireDate) {
+				if (requireDate) {
+					headlineInputEl?.focus();
+				} else {
 					titleInputEl?.focus();
 				}
 			}, 60);
@@ -76,15 +89,20 @@
 	async function handleFormSubmit(event: SubmitEvent) {
 		event.preventDefault();
 		errorDate = '';
+		errorHeadline = '';
 		errorTitle = '';
 		errorTime = '';
 
 		const trimmedDate = scheduleDate.trim();
+		const trimmedHeadline = scheduleHeadline.trim();
 		const trimmedTitle = title.trim();
 		const trimmedTime = startTime.trim();
 
 		if (requireDate && !trimmedDate) {
 			errorDate = 'Pilih tanggalnya dulu ya.';
+		}
+		if (requireHeadline && !trimmedHeadline) {
+			errorHeadline = 'Judul jadwalnya wajib diisi biar bisa jadi link.';
 		}
 		if (!trimmedTitle) {
 			errorTitle = 'Nama aktivitasnya belum diisi nih.';
@@ -92,8 +110,9 @@
 		if (!trimmedTime) {
 			errorTime = 'Pilih jamnya dulu ya.';
 		}
-		if (errorDate || errorTitle || errorTime) {
-			if (errorTitle && !errorDate) titleInputEl?.focus();
+		if (errorDate || errorHeadline || errorTitle || errorTime) {
+			if (errorHeadline && !errorDate) headlineInputEl?.focus();
+			else if (errorTitle && !errorDate) titleInputEl?.focus();
 			return;
 		}
 
@@ -101,6 +120,7 @@
 		const ok = await onSubmit(
 			{
 				schedule_date: requireDate ? trimmedDate : undefined,
+				schedule_headline: requireDate && trimmedHeadline ? trimmedHeadline : undefined,
 				title: trimmedTitle,
 				start_time: trimmedTime,
 				description: description.trim(),
@@ -165,6 +185,41 @@
 				novalidate
 			>
 				{#if requireDate}
+					<div>
+						<label
+							for="input-headline"
+							class="mb-1 block font-display text-xs font-bold text-ink sm:text-sm"
+						>
+							Judul Jadwal
+							{#if requireHeadline}
+								<span class="text-red-600">*</span>
+							{:else}
+								<span class="text-xs font-medium text-slate-500">(Opsional)</span>
+							{/if}
+						</label>
+						<input
+							bind:this={headlineInputEl}
+							id="input-headline"
+							type="text"
+							maxlength="120"
+							required={requireHeadline}
+							bind:value={scheduleHeadline}
+							oninput={() => (errorHeadline = '')}
+							placeholder="Contoh: Liburan ke Bandung"
+							class="neo-input w-full rounded-xl bg-white px-3 py-2.5 text-base font-semibold text-ink placeholder:text-slate-400"
+						/>
+						{#if previewSlug}
+							<p class="mt-1 truncate text-[11px] font-medium text-slate-500">
+								Link nanti: <span class="font-bold text-navy">/{previewSlug}</span>
+							</p>
+						{/if}
+						{#if errorHeadline}
+							<p class="mt-1 text-xs font-bold text-red-600" role="alert">
+								{errorHeadline}
+							</p>
+						{/if}
+					</div>
+
 					<div>
 						<label for="input-date" class="mb-1 block font-display text-xs font-bold text-ink sm:text-sm">
 							Tanggal Jadwal <span class="text-red-600">*</span>
