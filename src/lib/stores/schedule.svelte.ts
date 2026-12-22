@@ -93,6 +93,7 @@ export class ScheduleStore {
 	private toastTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 	private syncTimer: ReturnType<typeof setTimeout> | null = null;
+	private savedResetTimer: ReturnType<typeof setTimeout> | null = null;
 	private activeSyncPromise: Promise<boolean> | null = null;
 	private syncRevision = 0;
 	private pendingSnapshot: SyncSnapshot | null = null;
@@ -357,10 +358,11 @@ export class ScheduleStore {
 			}
 
 			// Server adalah source of truth saat online
+			this.clearSavedResetTimer();
 			this.items = remoteItems;
 			this.writeSavedLocalForDate(isoDate, remoteItems);
 			this.updateSavedSummaryForDate(isoDate, remoteItems);
-			this.syncStatus = remoteItems.length > 0 ? 'saved' : 'idle';
+			this.syncStatus = 'idle';
 			this.connectionNotice = null;
 
 			if (remoteItems.length === 0) {
@@ -424,12 +426,11 @@ export class ScheduleStore {
 			this.updateSavedSummaryForDate(targetDate, remoteItems);
 			this.connectionNotice = null;
 
-			if (remoteItems.length > 0) {
-				this.syncStatus = 'saved';
-			} else {
+			this.clearSavedResetTimer();
+			if (remoteItems.length === 0) {
 				this.selectedDate = null;
-				this.syncStatus = 'idle';
 			}
+			this.syncStatus = 'idle';
 		} catch (err) {
 			console.warn('Gagal menyegarkan jadwal dari server:', err);
 		}
@@ -437,6 +438,7 @@ export class ScheduleStore {
 
 	async startNewSchedule(): Promise<void> {
 		await this.flushPendingSync();
+		this.clearSavedResetTimer();
 		this.pendingDeletes.clear();
 		this.selectedDate = null;
 		this.scheduleHeadline = '';
@@ -746,6 +748,7 @@ export class ScheduleStore {
 			}
 		}
 
+		this.clearSavedResetTimer();
 		this.selectedDate = null;
 		this.scheduleHeadline = '';
 		this.scheduleSlug = '';
@@ -810,6 +813,7 @@ export class ScheduleStore {
 			items: normalizedItems.map((item) => ({ ...item })),
 			revision: this.syncRevision
 		};
+		this.clearSavedResetTimer();
 		this.syncStatus = 'saving';
 
 		if (this.syncTimer) {
@@ -840,7 +844,8 @@ export class ScheduleStore {
 				this.pendingSnapshot = null;
 
 				if (this.selectedDate === snapshot.date) {
-					this.syncStatus = 'saving';
+					this.clearSavedResetTimer();
+		this.syncStatus = 'saving';
 				}
 
 				const ok = await this.syncSnapshotToSupabase(snapshot);
@@ -857,7 +862,13 @@ export class ScheduleStore {
 					this.syncTimer === null &&
 					this.selectedDate === snapshot.date
 				) {
-					this.syncStatus = snapshot.items.length > 0 ? 'saved' : 'idle';
+					if (snapshot.items.length > 0) {
+						this.syncStatus = 'saved';
+						this.scheduleSavedReset();
+					} else {
+						this.clearSavedResetTimer();
+						this.syncStatus = 'idle';
+					}
 					this.connectionNotice = null;
 				}
 			}
@@ -868,6 +879,23 @@ export class ScheduleStore {
 		});
 
 		return this.activeSyncPromise;
+	}
+
+	private clearSavedResetTimer(): void {
+		if (this.savedResetTimer) {
+			clearTimeout(this.savedResetTimer);
+			this.savedResetTimer = null;
+		}
+	}
+
+	private scheduleSavedReset(): void {
+		this.clearSavedResetTimer();
+		this.savedResetTimer = setTimeout(() => {
+			this.savedResetTimer = null;
+			if (this.syncStatus === 'saved') {
+				this.syncStatus = 'idle';
+			}
+		}, 2200);
 	}
 
 	private async syncSnapshotToSupabase(snapshot: SyncSnapshot): Promise<boolean> {
