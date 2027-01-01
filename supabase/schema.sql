@@ -5,6 +5,7 @@ create table if not exists public.schedules (
   start_time time not null,
   description text not null default '',
   helper_text text not null default '',
+  options jsonb not null default '[]'::jsonb,
   position integer not null default 0,
   is_completed boolean not null default false,
   schedule_date date not null default current_date,
@@ -66,3 +67,6 @@ create policy "Shared access for all schedule meta"
   to anon, authenticated
   using (true)
   with check (true);
+
+alter table public.schedules
+  add column if not exists options jsonb not null default '[]'::jsonb;

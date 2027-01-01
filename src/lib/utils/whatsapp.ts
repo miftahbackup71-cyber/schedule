@@ -53,6 +53,17 @@ export function formatScheduleForWhatsApp(
 			lines.push(`> _Pengingat: ${sanitizeInline(item.helper_text)}_`);
 		}
 
+		if (item.options && item.options.length > 0) {
+			lines.push('Pilihan:');
+			const medals = ['🥇', '🥈', '🥉'];
+			item.options.forEach((opt, optIdx) => {
+				const cleanLabel = sanitizeInline(opt.label);
+				if (!cleanLabel) return;
+				const prefix = optIdx < 3 ? medals[optIdx] : `${optIdx + 1}.`;
+				lines.push(`${prefix} ${cleanLabel}`);
+			});
+		}
+
 		return lines.join('\n');
 	});
 

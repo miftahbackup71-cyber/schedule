@@ -10,6 +10,7 @@
 	import SavedSchedulesDrawer from '#lib/components/SavedSchedulesDrawer.svelte';
 	import ScheduleCard from '#lib/components/ScheduleCard.svelte';
 	import ScheduleModal from '#lib/components/ScheduleModal.svelte';
+	import ScheduleOptionsModal from '#lib/components/ScheduleOptionsModal.svelte';
 	import ScheduleSkeleton from '#lib/components/ScheduleSkeleton.svelte';
 	import TimelineToolbar from '#lib/components/TimelineToolbar.svelte';
 	import ToastHost from '#lib/components/ToastHost.svelte';
@@ -29,6 +30,7 @@
 	let isDrawerOpen = $state(false);
 	let isFormModalOpen = $state(false);
 	let editingItem = $state<ScheduleItem | null>(null);
+	let optionsModalItemId = $state<string | null>(null);
 	let isClearConfirmOpen = $state(false);
 	let isEasterEggOpen = $state(false);
 	let isCopiedWa = $state(false);
@@ -40,6 +42,9 @@
 		!store.isLoading && !store.notFoundSlug && store.totalCount > 0
 	);
 	let requireDateInModal = $derived(!editingItem && store.totalCount === 0);
+	let optionsModalItem = $derived(
+		optionsModalItemId ? (store.items.find((i) => i.id === optionsModalItemId) ?? null) : null
+	);
 
 	onMount(() => {
 		void store.init(initialSlug);
@@ -281,6 +286,7 @@
 						onMoveUp={(id) => store.move(id, -1)}
 						onMoveDown={(id) => store.move(id, 1)}
 						onEdit={openEditModal}
+						onOpenOptions={(target) => (optionsModalItemId = target.id)}
 						onDelete={(id) => store.remove(id)}
 					/>
 				{/each}
@@ -360,6 +366,18 @@
 	defaultStartTime={store.suggestNextStartTime()}
 	onClose={closeFormModal}
 	onSubmit={handleModalSubmit}
+/>
+
+<ScheduleOptionsModal
+	open={Boolean(optionsModalItem)}
+	activityTitle={optionsModalItem?.title ?? ''}
+	options={optionsModalItem?.options ?? []}
+	onChange={(next) => {
+		if (optionsModalItem) {
+			store.updateOptions(optionsModalItem.id, next);
+		}
+	}}
+	onClose={() => (optionsModalItemId = null)}
 />
 
 <ConfirmDialog

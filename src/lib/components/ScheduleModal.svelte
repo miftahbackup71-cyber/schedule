@@ -1,6 +1,7 @@
 <script lang="ts">
+	import ScheduleOptionsModal from '#lib/components/ScheduleOptionsModal.svelte';
 	import { getTodayIsoDate } from '#lib/stores/schedule.svelte.ts';
-	import type { ScheduleFormInput, ScheduleItem } from '#lib/types/schedule.ts';
+	import type { ScheduleFormInput, ScheduleItem, ScheduleOption } from '#lib/types/schedule.ts';
 	import { slugifyHeadline } from '#lib/utils/slug.ts';
 
 	interface Props {
@@ -31,6 +32,8 @@
 	let startTime = $state('08:00');
 	let description = $state('');
 	let helperText = $state('');
+	let options = $state<ScheduleOption[]>([]);
+	let isOptionsModalOpen = $state(false);
 	let errorDate = $state('');
 	let errorHeadline = $state('');
 	let errorTitle = $state('');
@@ -54,6 +57,7 @@
 				startTime = editingItem.start_time;
 				description = editingItem.description;
 				helperText = editingItem.helper_text;
+				options = (editingItem.options ?? []).map((opt) => ({ ...opt }));
 			} else {
 				scheduleDate = getTodayIsoDate();
 				scheduleHeadline = '';
@@ -61,7 +65,9 @@
 				startTime = defaultStartTime;
 				description = '';
 				helperText = '';
+				options = [];
 			}
+			isOptionsModalOpen = false;
 			errorDate = '';
 			errorHeadline = '';
 			errorTitle = '';
@@ -80,7 +86,7 @@
 	});
 
 	function handleKeydown(event: KeyboardEvent) {
-		if (open && event.key === 'Escape') {
+		if (open && !isOptionsModalOpen && event.key === 'Escape') {
 			event.preventDefault();
 			onClose();
 		}
@@ -124,7 +130,8 @@
 				title: trimmedTitle,
 				start_time: trimmedTime,
 				description: description.trim(),
-				helper_text: helperText.trim()
+				helper_text: helperText.trim(),
+				options: options.map((opt) => ({ ...opt }))
 			},
 			editingItem?.id ?? null
 		);
@@ -311,6 +318,50 @@
 						Muncul dibawah aktivitas biar gak lupa yaw.
 					</p>
 				</div>
+
+				<!-- Daftar Pilihan (Opsional) -->
+				<div class="rounded-xl border-[1.5px] border-dashed border-ink/70 bg-cream/70 p-3">
+					<div class="flex items-center justify-between gap-2">
+						<div class="min-w-0">
+							<p class="font-display text-xs font-bold text-ink sm:text-sm">
+								Daftar Pilihan
+								<span class="text-xs font-medium text-slate-500">(Opsional)</span>
+							</p>
+							<p class="text-[11px] font-medium text-slate-500">
+								Buat ngelist pilihan makanan, tempat, atau ide lainnya.
+							</p>
+						</div>
+						<button
+							type="button"
+							onclick={() => (isOptionsModalOpen = true)}
+							class="neo-btn-sm h-9 shrink-0 cursor-pointer rounded-lg bg-butter px-3 font-display text-xs font-bold text-ink hover:bg-yellow-300"
+						>
+							{options.length > 0 ? `Atur (${options.length})` : '+ Tambah'}
+						</button>
+					</div>
+
+					{#if options.length > 0}
+						<ol class="mt-2.5 space-y-1">
+							{#each options.slice(0, 3) as opt, idx (opt.id)}
+								<li
+									class="flex items-center gap-1.5 rounded-lg border border-ink/80 px-2 py-1 text-xs font-semibold text-ink {idx === 0
+										? 'bg-butter'
+										: idx === 1
+											? 'bg-skypop/50'
+											: 'bg-mintpop/50'}"
+								>
+									<span class="font-display text-[11px] font-bold text-navy">#{idx + 1}</span>
+									<span class="min-w-0 flex-1 truncate">{opt.label}</span>
+								</li>
+							{/each}
+							{#if options.length > 3}
+								<li class="pl-1 text-[11px] font-semibold text-slate-500">
+									+{options.length - 3} pilihan lainnya
+								</li>
+							{/if}
+						</ol>
+					{/if}
+				</div>
 			</form>
 
 			<!-- Footer Tombol -->
@@ -341,4 +392,12 @@
 			</div>
 		</div>
 	</div>
+
+	<ScheduleOptionsModal
+		open={isOptionsModalOpen}
+		activityTitle={title.trim()}
+		{options}
+		onChange={(next) => (options = next)}
+		onClose={() => (isOptionsModalOpen = false)}
+	/>
 {/if}

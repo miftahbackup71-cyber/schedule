@@ -5,6 +5,7 @@ import type {
 	ScheduleFormInput,
 	ScheduleItem,
 	ScheduleMeta,
+	ScheduleOption,
 	SyncStatus,
 	ToastAction,
 	ToastItem,
@@ -21,6 +22,7 @@ interface ScheduleRow {
 	start_time: string;
 	description: string | null;
 	helper_text: string | null;
+	options?: unknown;
 	position: number;
 	is_completed: boolean;
 	schedule_date: string;
@@ -51,6 +53,21 @@ function generateUuid(): string {
 function normalizeTime(raw: string): string {
 	if (!raw) return '08:00';
 	return raw.slice(0, 5);
+}
+
+function normalizeOptions(raw: unknown): ScheduleOption[] {
+	if (!Array.isArray(raw)) return [];
+	const result: ScheduleOption[] = [];
+	for (const entry of raw) {
+		if (!entry || typeof entry !== 'object') continue;
+		const obj = entry as { id?: unknown; label?: unknown };
+		const label = typeof obj.label === 'string' ? obj.label.trim() : '';
+		if (!label) continue;
+		const id =
+			typeof obj.id === 'string' && obj.id.trim() ? obj.id.trim() : generateUuid();
+		result.push({ id, label });
+	}
+	return result;
 }
 
 export function getTodayIsoDate(): string {
@@ -329,7 +346,7 @@ export class ScheduleStore {
 				supabase
 					.from('schedules')
 					.select(
-						'id, title, start_time, description, helper_text, position, is_completed, schedule_date'
+						'id, title, start_time, description, helper_text, options, position, is_completed, schedule_date'
 					)
 					.eq('schedule_date', isoDate)
 					.order('position', { ascending: true }),
@@ -412,7 +429,7 @@ export class ScheduleStore {
 			const { data, error } = await supabase
 				.from('schedules')
 				.select(
-					'id, title, start_time, description, helper_text, position, is_completed, schedule_date'
+					'id, title, start_time, description, helper_text, options, position, is_completed, schedule_date'
 				)
 				.eq('schedule_date', targetDate)
 				.order('position', { ascending: true });
@@ -614,6 +631,7 @@ export class ScheduleStore {
 			start_time: normalizeTime(input.start_time),
 			description: input.description.trim(),
 			helper_text: input.helper_text.trim(),
+			options: normalizeOptions(input.options),
 			position: nextPosition,
 			is_completed: false,
 			schedule_date: resolvedDate
@@ -640,13 +658,28 @@ export class ScheduleStore {
 			title: input.title.trim(),
 			start_time: normalizeTime(input.start_time),
 			description: input.description.trim(),
-			helper_text: input.helper_text.trim()
+			helper_text: input.helper_text.trim(),
+			options:
+				input.options !== undefined
+					? normalizeOptions(input.options)
+					: this.items[idx].options
 		};
 
 		this.items = this.items.map((item) => (item.id === id ? updated : item));
 		this.persistAndSync(0);
 		this.showToast('Aktivitas udah diedit.', 'butter');
 		return true;
+	}
+
+	updateOptions(id: string, nextOptions: ScheduleOption[]): void {
+		const idx = this.items.findIndex((i) => i.id === id);
+		if (idx === -1) return;
+
+		const normalized = normalizeOptions(nextOptions);
+		this.items = this.items.map((item) =>
+			item.id === id ? { ...item, options: normalized } : item
+		);
+		this.persistAndSync(300);
 	}
 
 	toggleCompleted(id: string): void {
@@ -788,6 +821,7 @@ export class ScheduleStore {
 			start_time: normalizeTime(row.start_time),
 			description: row.description ?? '',
 			helper_text: row.helper_text ?? '',
+			options: normalizeOptions(row.options),
 			position: row.position,
 			is_completed: row.is_completed,
 			schedule_date: row.schedule_date
@@ -810,7 +844,10 @@ export class ScheduleStore {
 		this.syncRevision += 1;
 		this.pendingSnapshot = {
 			date,
-			items: normalizedItems.map((item) => ({ ...item })),
+			items: normalizedItems.map((item) => ({
+				...item,
+				options: item.options.map((opt) => ({ ...opt }))
+			})),
 			revision: this.syncRevision
 		};
 		this.clearSavedResetTimer();
@@ -909,6 +946,7 @@ export class ScheduleStore {
 					start_time: item.start_time,
 					description: item.description,
 					helper_text: item.helper_text,
+					options: item.options,
 					position: item.position,
 					is_completed: item.is_completed,
 					schedule_date: snapshot.date
@@ -1080,7 +1118,11 @@ export class ScheduleStore {
 	private readSavedLocalForDate(isoDate: string): ScheduleItem[] {
 		const map = this.readAllSavedLocal();
 		const list = map[isoDate];
-		return Array.isArray(list) ? list : [];
+		if (!Array.isArray(list)) return [];
+		return list.map((item) => ({
+			...item,
+			options: normalizeOptions((item as { options?: unknown }).options)
+		}));
 	}
 
 	private writeSavedLocalForDate(isoDate: string, list: ScheduleItem[]): void {

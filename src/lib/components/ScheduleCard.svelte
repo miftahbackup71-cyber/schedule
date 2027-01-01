@@ -11,6 +11,7 @@
 		onMoveUp: (id: string) => void;
 		onMoveDown: (id: string) => void;
 		onEdit: (item: ScheduleItem) => void;
+		onOpenOptions: (item: ScheduleItem) => void;
 		onDelete: (id: string) => void;
 	}
 
@@ -24,6 +25,7 @@
 		onMoveUp,
 		onMoveDown,
 		onEdit,
+		onOpenOptions,
 		onDelete
 	}: Props = $props();
 </script>
@@ -184,6 +186,32 @@
 				<span class="font-display font-bold">Pengingat:</span>
 				<span class="break-words"> {item.helper_text}</span>
 			</div>
+		{/if}
+
+		<!-- Daftar Pilihan (Opsional, tampil jika ada isinya) -->
+		{#if item.options && item.options.length > 0}
+			<button
+				type="button"
+				onclick={() => onOpenOptions(item)}
+				class="neo-btn-sm mt-2 flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg bg-cream px-2.5 py-2 text-left transition-colors hover:bg-butter/40"
+			>
+				<span class="min-w-0 flex-1">
+					<span class="block font-display text-xs font-bold text-navy">
+						Daftar Pilihan ({item.options.length})
+					</span>
+					<span class="mt-0.5 flex items-center gap-1 text-[11px] font-semibold text-ink">
+						<span
+							class="inline-flex shrink-0 items-center rounded border border-ink bg-butter px-1 font-display text-[10px] font-bold leading-tight text-ink"
+						>
+							#1
+						</span>
+						<span class="min-w-0 truncate">{item.options[0].label}</span>
+					</span>
+				</span>
+				<span class="shrink-0 font-display text-xs font-bold text-navy" aria-hidden="true">
+					Lihat →
+				</span>
+			</button>
 		{/if}
 
 		<!-- Tombol Check / Uncheck Ringkas -->
