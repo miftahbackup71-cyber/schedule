@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { formatIndonesianDate } from '#lib/stores/schedule.svelte.ts';
 	import type { SavedScheduleSummary } from '#lib/types/schedule.ts';
+	import { lockBodyScroll } from '#lib/utils/scroll-lock.ts';
 
 	interface Props {
 		open: boolean;
@@ -13,6 +14,11 @@
 
 	let { open, savedSchedules, activeDate, onClose, onSelectSchedule, onCreateNew }: Props =
 		$props();
+
+	$effect(() => {
+		if (!open) return;
+		return lockBodyScroll();
+	});
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
@@ -30,7 +36,7 @@
 			type="button"
 			aria-label="Tutup daftar jadwal"
 			onclick={onClose}
-			class="fixed inset-0 cursor-default bg-ink/50 backdrop-blur-[2px]"
+			class="fixed inset-0 cursor-default touch-none overscroll-none bg-ink/50 backdrop-blur-[2px]"
 		></button>
 
 		<div
@@ -84,7 +90,7 @@
 			</div>
 
 			<!-- Daftar Jadwal Tersimpan -->
-			<div class="flex-1 overflow-y-auto p-3.5">
+			<div class="flex-1 overflow-y-auto overscroll-contain p-3.5">
 				<p class="mb-2 font-display text-xs font-bold tracking-wider text-slate-600 uppercase">
 					Udah Disimpen
 				</p>

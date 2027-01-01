@@ -2,6 +2,7 @@
 	import { onDestroy, untrack } from 'svelte';
 	import type { ScheduleOption } from '#lib/types/schedule.ts';
 	import { DragReorderController } from '#lib/utils/drag-reorder.svelte.ts';
+	import { lockBodyScroll } from '#lib/utils/scroll-lock.ts';
 
 	interface Props {
 		open: boolean;
@@ -44,6 +45,11 @@
 		}
 		return `opt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 	}
+
+	$effect(() => {
+		if (!open) return;
+		return lockBodyScroll();
+	});
 
 	$effect(() => {
 		if (open) {
@@ -123,7 +129,7 @@
 			type="button"
 			aria-label="Tutup daftar pilihan"
 			onclick={onClose}
-			class="fixed inset-0 cursor-default bg-ink/55 backdrop-blur-[2px]"
+			class="fixed inset-0 cursor-default touch-none overscroll-none bg-ink/55 backdrop-blur-[2px]"
 		></button>
 
 		<div
@@ -185,7 +191,7 @@
 			</form>
 
 			<!-- Daftar Pilihan -->
-			<div bind:this={scrollContainerEl} class="flex-1 overflow-y-auto px-4 py-4 sm:px-5 sm:py-5">
+			<div bind:this={scrollContainerEl} class="flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5 sm:py-5">
 				{#if options.length === 0}
 					<div class="neo-border rounded-xl bg-cream/60 p-5 text-center">
 						<p class="font-display text-sm font-bold leading-snug text-ink">Belum ada pilihan nih</p>

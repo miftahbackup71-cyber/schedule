@@ -3,6 +3,7 @@
 	import ScheduleOptionsModal from '#lib/components/ScheduleOptionsModal.svelte';
 	import { getTodayIsoDate } from '#lib/stores/schedule.svelte.ts';
 	import type { ScheduleFormInput, ScheduleItem, ScheduleOption } from '#lib/types/schedule.ts';
+	import { lockBodyScroll } from '#lib/utils/scroll-lock.ts';
 
 	interface Props {
 		open: boolean;
@@ -51,6 +52,11 @@
 
 	let dateAlreadySaved = $derived(requireDate && Boolean(scheduleDate) && savedDates.has(scheduleDate));
 	let requireHeadline = $derived(requireDate && !dateAlreadySaved);
+
+	$effect(() => {
+		if (!open) return;
+		return lockBodyScroll();
+	});
 
 	$effect(() => {
 		if (open) {
@@ -148,7 +154,7 @@
 			type="button"
 			aria-label="Tutup form aktivitas"
 			onclick={onClose}
-			class="fixed inset-0 cursor-default bg-ink/55 backdrop-blur-[2px]"
+			class="fixed inset-0 cursor-default touch-none overscroll-none bg-ink/55 backdrop-blur-[2px]"
 		></button>
 		<div
 			role="dialog"
@@ -185,7 +191,7 @@
 			<form
 				id="schedule-form"
 				onsubmit={handleFormSubmit}
-				class="flex-1 space-y-3 overflow-y-auto p-4 sm:space-y-4 sm:p-5"
+				class="flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:space-y-4 sm:p-5"
 				novalidate
 			>
 				{#if requireDate}

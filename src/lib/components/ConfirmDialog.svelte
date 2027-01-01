@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { lockBodyScroll } from '#lib/utils/scroll-lock.ts';
+
 	interface Props {
 		open: boolean;
 		title: string;
@@ -19,6 +21,11 @@
 		onCancel
 	}: Props = $props();
 
+	$effect(() => {
+		if (!open) return;
+		return lockBodyScroll();
+	});
+
 	function handleKeydown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
 			event.preventDefault();
@@ -35,7 +42,7 @@
 			type="button"
 			aria-label="Tutup dialog konfirmasi"
 			onclick={onCancel}
-			class="fixed inset-0 cursor-default bg-ink/55 backdrop-blur-[2px]"
+			class="fixed inset-0 cursor-default touch-none overscroll-none bg-ink/55 backdrop-blur-[2px]"
 		></button>
 		<div
 			role="dialog"

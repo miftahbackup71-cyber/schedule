@@ -1,10 +1,17 @@
 <script lang="ts">
+	import { lockBodyScroll } from '#lib/utils/scroll-lock.ts';
+
 	interface Props {
 		open: boolean;
 		onClose: () => void;
 	}
 
 	let { open, onClose }: Props = $props();
+
+	$effect(() => {
+		if (!open) return;
+		return lockBodyScroll();
+	});
 
 	function handleKeydown(event: KeyboardEvent) {
 		if (open && event.key === 'Escape') {
@@ -22,7 +29,7 @@
 			type="button"
 			aria-label="Tutup"
 			onclick={onClose}
-			class="fixed inset-0 cursor-default bg-ink/65 backdrop-blur-[3px]"
+			class="fixed inset-0 cursor-default touch-none overscroll-none bg-ink/65 backdrop-blur-[3px]"
 		></button>
 
 		<div
@@ -121,7 +128,7 @@
 			</div>
 
 			<!-- Isi Modal: Polaroid Foto Full Utuh + Ornamen Lucu -->
-			<div class="relative overflow-y-auto p-4 sm:p-5">
+			<div class="relative overflow-y-auto overscroll-contain p-4 sm:p-5">
 				<!-- Sparkle kiri & kanan -->
 				<svg
 					class="pointer-events-none absolute top-3 right-4 h-6 w-6"
