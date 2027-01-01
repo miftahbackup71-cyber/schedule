@@ -79,20 +79,20 @@
 				bind:value={draftHeadline}
 				placeholder="Contoh: Liburan ke Bandung"
 				aria-label="Judul jadwal"
-				class="neo-input h-10 w-full flex-1 rounded-lg bg-white px-3 font-display text-base font-bold text-ink placeholder:text-slate-400 sm:text-sm"
+				class="neo-input h-10 w-full flex-1 rounded-lg bg-white px-3 font-sans text-base font-semibold text-ink placeholder:text-slate-500 sm:text-[15px]"
 			/>
 			<div class="flex shrink-0 items-center justify-end gap-2">
 				<button
 					type="button"
 					onclick={cancelEditHeadline}
-					class="neo-btn-sm h-9 cursor-pointer rounded-lg bg-white px-3 font-display text-xs font-bold text-ink hover:bg-slate-100 sm:h-10"
+					class="neo-btn-sm h-9 cursor-pointer rounded-lg bg-white px-3 font-display text-xs font-bold leading-none text-ink hover:bg-slate-100 sm:h-10 sm:text-[13px]"
 				>
 					Batal
 				</button>
 				<button
 					type="submit"
 					disabled={isSavingHeadline || !draftHeadline.trim()}
-					class="neo-btn-sm h-9 cursor-pointer rounded-lg bg-navy px-4 font-display text-xs font-bold text-white hover:bg-navy-light sm:h-10"
+					class="neo-btn-sm h-9 cursor-pointer rounded-lg bg-navy px-4 font-display text-xs font-bold leading-none text-white hover:bg-navy-light sm:h-10 sm:text-[13px]"
 				>
 					{isSavingHeadline ? 'Nyimpen...' : 'Simpan'}
 				</button>
@@ -100,7 +100,7 @@
 		</form>
 	{:else}
 		<div class="flex items-start justify-between gap-2.5">
-			<h1 class="min-w-0 flex-1 break-words font-display text-base font-bold leading-snug text-ink sm:text-lg">
+			<h1 class="min-w-0 flex-1 break-words font-display text-lg font-bold leading-snug tracking-tight text-ink sm:text-xl">
 				{headline || formattedDate}
 			</h1>
 			<button
@@ -128,7 +128,7 @@
 
 	<!-- Baris 1b: Tanggal, Progres & Status Sinkronisasi -->
 	<div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-		<p class="text-[11px] font-semibold leading-snug text-slate-500 sm:text-xs">
+		<p class="text-xs font-semibold leading-snug tabular-nums text-slate-600 sm:text-[13px]">
 			{#if headline}
 				{formattedDate} · {completedCount} dari {totalCount} udah beres
 			{:else}
@@ -140,7 +140,7 @@
 			<span
 				role="status"
 				aria-live="polite"
-				class="neo-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-butter px-2 font-display text-[11px] font-bold text-ink"
+				class="neo-border inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg bg-butter px-2 font-display text-xs font-bold leading-none text-ink"
 			>
 				<span class="h-1.5 w-1.5 animate-pulse rounded-full bg-ink" aria-hidden="true"></span>
 				<span>Lagi nyimpen...</span>
@@ -149,7 +149,7 @@
 			<button
 				type="button"
 				onclick={onRetrySync}
-				class="neo-btn-sm inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-butter px-2.5 font-display text-[11px] font-bold text-ink hover:bg-yellow-300"
+				class="neo-btn-sm inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-butter px-2.5 font-display text-xs font-bold leading-none text-ink hover:bg-yellow-300"
 			>
 				<svg
 					class="h-3 w-3 stroke-[2.6]"
@@ -169,7 +169,7 @@
 			<span
 				role="status"
 				aria-live="polite"
-				class="neo-border inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-mintpop px-2 font-display text-[11px] font-bold text-ink"
+				class="neo-border inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-mintpop px-2 font-display text-xs font-bold leading-none text-ink"
 			>
 				<svg
 					class="h-3 w-3 stroke-[3]"
@@ -207,7 +207,7 @@
 		<button
 			type="button"
 			onclick={onShare}
-			class="neo-btn-sm inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 font-display text-xs font-bold text-ink transition-colors sm:flex-none sm:px-3.5 {isShareCopied
+			class="neo-btn-sm inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-xs font-bold leading-none text-ink transition-colors sm:flex-none sm:px-3.5 sm:text-[13px] {isShareCopied
 				? 'bg-mintpop hover:bg-green-300'
 				: 'bg-butter hover:bg-yellow-300'}"
 		>
@@ -248,7 +248,7 @@
 		<button
 			type="button"
 			onclick={onCopyWhatsApp}
-			class="neo-btn-sm inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 font-display text-xs font-bold text-ink transition-colors sm:flex-none sm:px-3.5 {isCopied
+			class="neo-btn-sm inline-flex h-9 flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 font-display text-xs font-bold leading-none text-ink transition-colors sm:flex-none sm:px-3.5 sm:text-[13px] {isCopied
 				? 'bg-mintpop hover:bg-green-300'
 				: 'bg-skypop hover:bg-sky-300'}"
 		>
@@ -287,7 +287,7 @@
 		<button
 			type="button"
 			onclick={onRequestClearAll}
-			class="neo-btn-sm inline-flex h-9 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-coralpop px-3 font-display text-xs font-bold text-ink hover:bg-red-300 sm:hidden"
+			class="neo-btn-sm inline-flex h-9 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-lg bg-coralpop px-2.5 font-display text-xs font-bold leading-none text-ink hover:bg-red-300 sm:hidden"
 		>
 			Hapus
 		</button>

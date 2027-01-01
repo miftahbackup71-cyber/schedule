@@ -29,7 +29,7 @@
 				toast.variant
 			]}"
 		>
-			<span class="font-display text-xs font-bold leading-snug sm:text-sm">
+			<span class="font-display text-[13px] font-bold leading-snug sm:text-sm">
 				{toast.message}
 			</span>
 
@@ -40,7 +40,7 @@
 						toast.action?.onClick();
 						onDismiss(toast.id);
 					}}
-					class="h-8 shrink-0 cursor-pointer rounded-lg border-[1.5px] border-ink bg-white px-2.5 font-display text-xs font-bold text-ink shadow-[2px_2px_0px_#0F172A] hover:bg-butter"
+					class="h-8 shrink-0 cursor-pointer rounded-lg border-[1.5px] border-ink bg-white px-2.5 font-display text-xs font-bold leading-none text-ink shadow-[2px_2px_0px_#0F172A] hover:bg-butter"
 				>
 					{toast.action.label}
 				</button>

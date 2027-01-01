@@ -21,7 +21,9 @@ export function slugifyHeadline(headline: string, fallbackDate?: string): string
 	return 'jadwal';
 }
 
-export function buildShareUrl(origin: string, slug: string): string {
+export function buildShareUrl(origin: string, slug: string, optionsItemId?: string): string {
 	const base = origin.replace(/\/+$/, '');
-	return `${base}/${encodeURIComponent(slug)}`;
+	const path = `${base}/${encodeURIComponent(slug)}`;
+	if (!optionsItemId) return path;
+	return `${path}?options=${encodeURIComponent(optionsItemId)}`;
 }

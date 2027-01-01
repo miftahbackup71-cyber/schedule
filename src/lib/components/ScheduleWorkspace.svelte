@@ -17,6 +17,7 @@
 	import { ScheduleStore } from '#lib/stores/schedule.svelte.ts';
 	import type { ScheduleFormInput, ScheduleItem } from '#lib/types/schedule.ts';
 	import { buildShareUrl } from '#lib/utils/slug.ts';
+	import { DragReorderController } from '#lib/utils/drag-reorder.svelte.ts';
 	import { copyTextToClipboard, formatScheduleForWhatsApp } from '#lib/utils/whatsapp.ts';
 
 	interface Props {
@@ -35,8 +36,17 @@
 	let isEasterEggOpen = $state(false);
 	let isCopiedWa = $state(false);
 	let isShareCopied = $state(false);
+	let isOptionShareCopied = $state(false);
+	let timelineEl = $state<HTMLDivElement | null>(null);
 	let copyResetTimer: ReturnType<typeof setTimeout> | null = null;
 	let shareResetTimer: ReturnType<typeof setTimeout> | null = null;
+	let optionShareResetTimer: ReturnType<typeof setTimeout> | null = null;
+
+	const timelineDrag = new DragReorderController({
+		onCommit: (fromIndex, toIndex) => {
+			store.moveTo(fromIndex, toIndex);
+		}
+	});
 
 	let hasFloatingMobileCta = $derived(
 		!store.isLoading && !store.notFoundSlug && store.totalCount > 0
@@ -47,7 +57,12 @@
 	);
 
 	onMount(() => {
-		void store.init(initialSlug);
+		const initialOptionId = new URLSearchParams(window.location.search).get('options');
+		void store.init(initialSlug).then(() => {
+			if (initialOptionId && store.items.some((item) => item.id === initialOptionId)) {
+				optionsModalItemId = initialOptionId;
+			}
+		});
 
 		const handleVisibilityChange = () => {
 			if (document.visibilityState === 'hidden' && store.hasPendingSync()) {
@@ -74,8 +89,10 @@
 		return () => {
 			document.removeEventListener('visibilitychange', handleVisibilityChange);
 			window.removeEventListener('beforeunload', handleBeforeUnload);
+			timelineDrag.destroy();
 			if (copyResetTimer) clearTimeout(copyResetTimer);
 			if (shareResetTimer) clearTimeout(shareResetTimer);
+			if (optionShareResetTimer) clearTimeout(optionShareResetTimer);
 		};
 	});
 
@@ -102,25 +119,74 @@
 	async function handleSelectSchedule(date: string) {
 		if (date === store.selectedDate) return;
 		await store.openSavedSchedule(date);
-		syncUrlIfOnSlugRoute();
+		syncUrlWithSlug();
 	}
 
-	function handleCreateNewSchedule() {
-		void store.startNewSchedule();
+	async function handleCreateNewSchedule() {
+		await store.startNewSchedule();
+		if (typeof window !== 'undefined' && window.location.pathname !== '/') {
+			replaceState('/', {});
+		}
 	}
 
-	function syncUrlIfOnSlugRoute() {
-		if (typeof window === 'undefined' || !initialSlug) return;
-		const nextPath = store.scheduleSlug ? `/${encodeURIComponent(store.scheduleSlug)}` : '/';
-		if (window.location.pathname !== nextPath) {
-			replaceState(nextPath, {});
+	function syncUrlWithSlug(optionsItemId?: string | null) {
+		if (typeof window === 'undefined') return;
+		const slug =
+			store.scheduleSlug || (store.selectedDate ? `jadwal-${store.selectedDate}` : '');
+		const path = slug ? `/${encodeURIComponent(slug)}` : '/';
+		const nextUrl =
+			optionsItemId && slug
+				? `${path}?options=${encodeURIComponent(optionsItemId)}`
+				: path;
+		if (`${window.location.pathname}${window.location.search}` !== nextUrl) {
+			replaceState(nextUrl, {});
+		}
+	}
+
+	function openOptionsModal(itemId: string) {
+		optionsModalItemId = itemId;
+		syncUrlWithSlug(itemId);
+	}
+
+	function closeOptionsModal() {
+		optionsModalItemId = null;
+		isOptionShareCopied = false;
+		if (optionShareResetTimer) {
+			clearTimeout(optionShareResetTimer);
+			optionShareResetTimer = null;
+		}
+		syncUrlWithSlug(null);
+	}
+
+	async function handleShareOptions(itemId: string) {
+		if (!store.selectedDate || store.items.length === 0) return;
+
+		const slug = await store.ensureShareSlug();
+		if (!slug) {
+			store.showToast('Gagal bikin link daftar pilihan, coba lagi ya.', 'coral');
+			return;
+		}
+
+		const shareUrl = buildShareUrl(window.location.origin, slug, itemId);
+		const ok = await copyTextToClipboard(shareUrl);
+
+		if (ok) {
+			isOptionShareCopied = true;
+			if (optionShareResetTimer) clearTimeout(optionShareResetTimer);
+			optionShareResetTimer = setTimeout(() => {
+				isOptionShareCopied = false;
+				optionShareResetTimer = null;
+			}, 2000);
+			store.showToast('Link daftar pilihan udah disalin, tinggal dishare yaa!', 'mint');
+		} else {
+			store.showToast('Gagal nyalin link daftar pilihan, coba lagi ya.', 'coral');
 		}
 	}
 
 	async function handleUpdateHeadline(nextHeadline: string): Promise<boolean> {
 		const ok = await store.updateHeadline(nextHeadline);
 		if (ok) {
-			syncUrlIfOnSlugRoute();
+			syncUrlWithSlug();
 			store.showToast('Judul jadwal udah diperbarui!', 'mint');
 		}
 		return ok;
@@ -135,11 +201,14 @@
 		}
 
 		const ok = await store.add(input);
-		if (ok && store.lastAddedId) {
-			const targetId = store.lastAddedId;
-			await tick();
-			const addedEl = document.querySelector(`[data-item-id="${targetId}"]`);
-			addedEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+		if (ok) {
+			syncUrlWithSlug();
+			if (store.lastAddedId) {
+				const targetId = store.lastAddedId;
+				await tick();
+				const addedEl = document.querySelector(`[data-item-id="${targetId}"]`);
+				addedEl?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+			}
 		}
 		return ok;
 	}
@@ -147,7 +216,7 @@
 	async function handleConfirmClearAll() {
 		isClearConfirmOpen = false;
 		await store.clearCurrentSchedule();
-		if (initialSlug && typeof window !== 'undefined') {
+		if (typeof window !== 'undefined' && window.location.pathname !== '/') {
 			replaceState('/', {});
 		}
 	}
@@ -175,6 +244,12 @@
 		} else {
 			store.showToast('Gagal nyalin link jadwal, coba lagi ya.', 'coral');
 		}
+	}
+
+	function handleTimelineDragStart(event: PointerEvent, index: number) {
+		if (!timelineEl) return;
+		const rows = Array.from(timelineEl.querySelectorAll('[data-item-id]')) as HTMLElement[];
+		timelineDrag.start(event, index, rows, null);
 	}
 
 	async function handleCopyWhatsApp() {
@@ -217,14 +292,14 @@
 <main class="relative z-10 mx-auto w-full max-w-2xl flex-1 space-y-3 px-3 pt-2.5 pb-4 sm:space-y-4 sm:px-6 sm:pt-4">
 	{#if store.connectionNotice}
 		<div
-			class="neo-border flex flex-wrap items-center justify-between gap-2 rounded-xl bg-butter/90 px-3 py-2 text-[11px] font-semibold leading-snug text-ink sm:text-xs"
+			class="neo-border flex flex-wrap items-center justify-between gap-2 rounded-xl bg-butter/90 px-3 py-2 text-xs font-semibold leading-snug text-ink sm:text-[13px]"
 			role="status"
 		>
 			<span class="min-w-0 flex-1">{store.connectionNotice}</span>
 			<button
 				type="button"
 				onclick={() => (store.selectedDate ? store.retrySync() : store.init(initialSlug))}
-				class="h-7 shrink-0 cursor-pointer rounded-lg border-[1.5px] border-ink bg-white px-2.5 font-display text-[11px] font-bold text-ink hover:bg-cream"
+				class="h-7 shrink-0 cursor-pointer rounded-lg border-[1.5px] border-ink bg-white px-2.5 font-display text-xs font-bold leading-none text-ink hover:bg-cream"
 			>
 				Coba Lagi
 			</button>
@@ -241,15 +316,15 @@
 			>
 				?
 			</div>
-			<h1 class="font-display text-lg font-bold text-ink sm:text-xl">
+			<h1 class="font-display text-xl font-bold leading-snug tracking-tight text-ink sm:text-[22px]">
 				Jadwalnya gak ketemu nih
 			</h1>
-			<p class="mt-1.5 text-xs font-medium text-slate-500 sm:text-sm">
+			<p class="mt-1.5 text-[13px] font-medium leading-relaxed text-slate-600 sm:text-sm">
 				Link <span class="font-bold text-navy">/{store.notFoundSlug}</span> mungkin udah dihapus atau salah ketik.
 			</p>
 			<a
 				href="/"
-				class="neo-btn mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-navy px-5 font-display text-xs font-bold text-white hover:bg-navy-light sm:text-sm"
+				class="neo-btn mt-4 inline-flex h-10 items-center justify-center rounded-xl bg-navy px-5 font-display text-[13px] font-bold leading-none text-white hover:bg-navy-light sm:text-sm"
 			>
 				Balik ke Beranda
 			</a>
@@ -274,20 +349,26 @@
 				onRequestClearAll={() => (isClearConfirmOpen = true)}
 			/>
 
-			<div class="relative">
+			<div bind:this={timelineEl} class="relative">
 				{#each store.items as item, idx (item.id)}
 					<ScheduleCard
 						{item}
-						stepNumber={idx + 1}
+						stepNumber={timelineDrag.getVisualRank(idx) + 1}
 						isFirst={idx === 0}
 						isLast={idx === store.items.length - 1}
+						canDrag={store.items.length > 1}
+						isDragging={timelineDrag.isItemDragging(idx)}
+						dragStyle={timelineDrag.getItemStyle(idx)}
 						isNewlyAdded={store.lastAddedId === item.id}
 						onToggleComplete={(id) => store.toggleCompleted(id)}
 						onMoveUp={(id) => store.move(id, -1)}
 						onMoveDown={(id) => store.move(id, 1)}
 						onEdit={openEditModal}
-						onOpenOptions={(target) => (optionsModalItemId = target.id)}
+						onOpenOptions={(target) => openOptionsModal(target.id)}
 						onDelete={(id) => store.remove(id)}
+						onDragStart={(e) => handleTimelineDragStart(e, idx)}
+						onDragMove={(e) => timelineDrag.move(e)}
+						onDragEnd={(e) => timelineDrag.end(e)}
 					/>
 				{/each}
 
@@ -308,10 +389,10 @@
 						class="flex min-h-[42px] flex-1 cursor-pointer items-center justify-between gap-2 rounded-xl border-[1.5px] border-dashed border-ink bg-white/90 px-3.5 py-2.5 text-left shadow-[2px_2px_0px_#0F172A] transition-all hover:bg-butter/35 active:translate-x-[1.5px] active:translate-y-[1.5px] active:shadow-none sm:min-h-[48px] sm:rounded-2xl sm:border-2 sm:px-4"
 					>
 						<span>
-							<span class="block font-display text-xs font-bold text-navy sm:text-sm">
+							<span class="block font-display text-[13px] font-bold leading-snug text-navy sm:text-sm">
 								Bikin Aktivitas Berikutnya
 							</span>
-							<span class="block text-[11px] font-medium text-slate-500">
+							<span class="block text-xs font-medium leading-snug tabular-nums text-slate-600">
 								Lanjut ke urutan #{store.totalCount + 1}
 							</span>
 						</span>
@@ -330,7 +411,7 @@
 		<button
 			type="button"
 			onclick={openAddModal}
-			class="neo-btn pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-navy px-4 font-display text-xs font-bold text-white hover:bg-navy-light"
+			class="neo-btn pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-full bg-navy px-4 font-display text-[13px] font-bold leading-none text-white hover:bg-navy-light"
 		>
 			<svg
 				class="h-4 w-4 stroke-[3]"
@@ -372,12 +453,14 @@
 	open={Boolean(optionsModalItem)}
 	activityTitle={optionsModalItem?.title ?? ''}
 	options={optionsModalItem?.options ?? []}
+	isShareCopied={isOptionShareCopied}
+	onShare={optionsModalItem ? () => handleShareOptions(optionsModalItem.id) : undefined}
 	onChange={(next) => {
 		if (optionsModalItem) {
 			store.updateOptions(optionsModalItem.id, next);
 		}
 	}}
-	onClose={() => (optionsModalItemId = null)}
+	onClose={closeOptionsModal}
 />
 
 <ConfirmDialog

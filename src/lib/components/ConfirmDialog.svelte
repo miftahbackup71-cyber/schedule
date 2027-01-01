@@ -30,7 +30,7 @@
 <svelte:window onkeydown={handleKeydown} />
 
 {#if open}
-	<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+	<div class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
 		<button
 			type="button"
 			aria-label="Tutup dialog konfirmasi"
@@ -47,7 +47,7 @@
 			<div
 				class="flex items-center justify-between gap-3 border-b-2 border-ink bg-coralpop px-5 py-3.5 sm:border-b-[3px]"
 			>
-				<h2 id="confirm-dialog-title" class="font-display text-base font-bold text-ink">
+				<h2 id="confirm-dialog-title" class="font-display text-base font-bold leading-snug tracking-tight text-ink sm:text-lg">
 					{title}
 				</h2>
 				<button
@@ -61,7 +61,7 @@
 			</div>
 
 			<div class="p-5">
-				<p class="text-sm font-medium leading-relaxed text-slate-700">
+				<p class="text-[13px] font-medium leading-relaxed text-slate-700 sm:text-sm">
 					{message}
 				</p>
 

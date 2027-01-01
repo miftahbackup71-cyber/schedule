@@ -34,12 +34,12 @@
 			</span>
 			<span class="min-w-0">
 				<span
-					class="block truncate font-display text-base font-bold leading-tight tracking-tight text-ink sm:text-lg"
+					class="block truncate font-display text-[15px] font-bold leading-tight tracking-tight text-ink sm:text-lg"
 				>
 					Kudil Schedule
 				</span>
 				{#if totalCount > 0}
-					<span class="block text-[11px] font-semibold text-slate-500 sm:hidden">
+					<span class="block text-xs font-semibold leading-snug tabular-nums text-slate-600 sm:hidden">
 						{completedCount}/{totalCount} beres
 					</span>
 				{/if}
@@ -53,7 +53,7 @@
 					<button
 						type="button"
 						onclick={onRequestClearAll}
-						class="neo-btn-sm h-9 cursor-pointer rounded-xl bg-coralpop px-3 font-display text-xs font-bold text-ink hover:bg-red-300 sm:h-10 sm:text-sm"
+						class="neo-btn-sm h-9 cursor-pointer rounded-xl bg-coralpop px-3 font-display text-sm font-bold leading-none text-ink hover:bg-red-300 sm:h-10"
 					>
 						Hapus Jadwal
 					</button>
@@ -62,7 +62,7 @@
 				<button
 					type="button"
 					onclick={onAdd}
-					class="neo-btn inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-navy px-3.5 font-display text-xs font-bold text-white hover:bg-navy-light sm:h-10 sm:text-sm"
+					class="neo-btn inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl bg-navy px-3.5 font-display text-sm font-bold leading-none text-white hover:bg-navy-light sm:h-10"
 				>
 					<svg
 						class="h-3.5 w-3.5 stroke-[3]"

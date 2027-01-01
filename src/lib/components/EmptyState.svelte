@@ -16,10 +16,10 @@
 			<KudilMascot variant="full" />
 		</div>
 
-		<h1 class="font-display text-lg font-bold leading-snug text-ink sm:text-2xl">
+		<h1 class="font-display text-xl font-bold leading-snug tracking-tight text-ink sm:text-2xl">
 			Belum ada aktivitas nih
 		</h1>
-		<p class="mx-auto mt-1.5 max-w-xs text-xs font-medium leading-relaxed text-slate-600 sm:max-w-sm sm:text-sm">
+		<p class="mx-auto mt-1.5 max-w-xs text-[13px] font-medium leading-relaxed text-slate-600 sm:max-w-sm sm:text-sm">
 			Let's go bikin jadwal
 		</p>
 
@@ -27,7 +27,7 @@
 			<button
 				type="button"
 				onclick={onAdd}
-				class="neo-btn inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-navy px-5 font-display text-xs font-bold text-white hover:bg-navy-light sm:h-11 sm:px-6 sm:text-sm"
+				class="neo-btn inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-navy px-5 font-display text-[13px] font-bold leading-none text-white hover:bg-navy-light sm:h-11 sm:px-6 sm:text-sm"
 			>
 				<svg
 					class="h-4 w-4 stroke-[3]"

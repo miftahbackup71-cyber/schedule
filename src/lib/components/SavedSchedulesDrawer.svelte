@@ -44,7 +44,7 @@
 			<div
 				class="flex shrink-0 items-center justify-between gap-2 border-b-2 border-ink bg-navy px-4 py-3.5 text-white"
 			>
-				<h2 id="drawer-title" class="font-display text-base font-bold tracking-tight">
+				<h2 id="drawer-title" class="font-display text-base font-bold leading-tight tracking-tight sm:text-lg">
 					Jadwal Kamu
 				</h2>
 				<button
@@ -65,7 +65,7 @@
 						onClose();
 						onCreateNew();
 					}}
-					class="neo-btn inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-butter px-3 font-display text-xs font-bold text-ink hover:bg-yellow-300 sm:text-sm"
+					class="neo-btn inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-butter px-3 font-display text-[13px] font-bold leading-none text-ink hover:bg-yellow-300 sm:text-sm"
 				>
 					<svg
 						class="h-4 w-4 stroke-[3]"
@@ -85,14 +85,14 @@
 
 			<!-- Daftar Jadwal Tersimpan -->
 			<div class="flex-1 overflow-y-auto p-3.5">
-				<p class="mb-2 font-display text-[11px] font-bold tracking-wide text-slate-500 uppercase">
+				<p class="mb-2 font-display text-xs font-bold tracking-wider text-slate-600 uppercase">
 					Udah Disimpen
 				</p>
 
 				{#if savedSchedules.length === 0}
 					<div class="neo-border rounded-xl bg-white p-4 text-center">
-						<p class="font-display text-xs font-bold text-ink">Belum ada jadwal yang disimpen</p>
-						<p class="mt-1 text-[11px] font-medium text-slate-500">
+						<p class="font-display text-sm font-bold leading-snug text-ink">Belum ada jadwal yang disimpen</p>
+						<p class="mt-1 text-xs font-medium leading-relaxed text-slate-600">
 							Bikin aktivitas dulu, nanti jadwalmu otomatis kesimpen di sini.
 						</p>
 					</div>
@@ -111,13 +111,13 @@
 										? 'bg-navy text-white'
 										: 'bg-white text-ink hover:bg-skypop/35'}"
 								>
-									<span class="line-clamp-1 font-display text-xs font-bold leading-snug sm:text-sm">
+									<span class="line-clamp-1 font-display text-sm font-bold leading-snug">
 										{entry.headline || formatIndonesianDate(entry.date)}
 									</span>
 									<span
-										class="mt-0.5 text-[11px] font-medium {isActive
+										class="mt-0.5 text-xs font-medium leading-snug tabular-nums {isActive
 											? 'text-navy-soft'
-											: 'text-slate-500'}"
+											: 'text-slate-600'}"
 									>
 										{#if entry.headline}
 											{formatIndonesianDate(entry.date)} · {entry.totalCount} aktivitas · {entry.completedCount} beres

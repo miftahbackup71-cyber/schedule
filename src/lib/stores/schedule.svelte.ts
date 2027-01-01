@@ -703,8 +703,23 @@ export class ScheduleStore {
 		const targetIdx = idx + direction;
 		if (targetIdx < 0 || targetIdx >= this.items.length) return;
 
+		this.moveTo(idx, targetIdx);
+	}
+
+	moveTo(fromIndex: number, toIndex: number): void {
+		if (
+			fromIndex === toIndex ||
+			fromIndex < 0 ||
+			toIndex < 0 ||
+			fromIndex >= this.items.length ||
+			toIndex >= this.items.length
+		) {
+			return;
+		}
+
 		const nextList = [...this.items];
-		[nextList[idx], nextList[targetIdx]] = [nextList[targetIdx], nextList[idx]];
+		const [moved] = nextList.splice(fromIndex, 1);
+		nextList.splice(toIndex, 0, moved);
 		this.items = nextList.map((item, pos) => ({ ...item, position: pos }));
 		this.persistAndSync(300);
 	}

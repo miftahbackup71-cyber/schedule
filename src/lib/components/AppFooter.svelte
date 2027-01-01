@@ -43,7 +43,7 @@
 		</div>
 	</div>
 
-	<p class="text-center text-xs font-medium text-slate-500">
+	<p class="text-center text-xs font-medium leading-normal text-slate-600">
 		Made with love by Karung❤️
 	</p>
 </footer>
